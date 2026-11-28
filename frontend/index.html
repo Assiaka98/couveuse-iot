@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sangué — Incubateur Connecté &amp; IHM Nextion NX3224T024</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/assets/css/app.css" />
+</head>
+<body class="bg-[#0d1117] text-gray-200 min-h-screen font-sans antialiased">
+  <!-- En-tête : statut temps réel -->
+  <header class="bg-[#161b22] border-b border-[#30363d] sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3">
+      <div>
+        <h1 class="text-lg font-bold text-white leading-tight">Sangué</h1>
+        <p class="text-[11px] text-gray-400">Incubateur Connecté &amp; IHM Nextion NX3224T024</p>
+      </div>
+      <div class="flex-1"></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="wsStatus" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-amber-400 border border-[#f59e0b]/40">
+          ○ Initialisation
+        </span>
+        <span id="machineStateBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-sky-400 border border-[#38bdf8]/40">
+          —
+        </span>
+        <span id="offlineStatus" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-emerald-400 border border-[#10b981]/40">
+          Mode normal
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 grid gap-6 lg:grid-cols-3">
+    <!-- Panneau IHM Nextion NX3224T024 (jumeau tactile 320x240) -->
+    <section id="nextionPanel" class="bg-[#161b22] border border-[#30363d] rounded-xl p-4 lg:col-span-1">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-semibold text-white uppercase tracking-wide">IHM Nextion NX3224T024</h2>
+        <span class="text-[10px] font-mono text-gray-500">TFT 320x240</span>
+      </div>
+
+      <div id="nextionFrame" class="relative w-[320px] h-[240px] rounded-xl border-[12px] border-[#010409] bg-black overflow-hidden shadow-2xl mx-auto">
+        <div class="absolute inset-[10px] rounded-[8px] bg-[#02120a] border border-[#14532d] overflow-hidden flex flex-col">
+          <div class="h-[18px] bg-[#052e1b] border-b border-[#14532d] flex items-center px-2 text-[9px] font-mono text-[#4ade80] tracking-wider">
+            SANGUÉ · NX3224T024
+          </div>
+          <div class="flex-1 px-2 py-1 flex flex-col justify-center font-mono text-[11px] leading-5 text-[#4ade80]">
+            <div id="nextionBatch">Lot : —</div>
+            <div id="nextionPhase">Phase : —</div>
+            <div id="nextionTemp">Température : — °C</div>
+            <div id="nextionHum">Humidité : — %</div>
+          </div>
+          <div id="nextionOffline" class="h-[16px] border-t border-[#14532d] bg-[#02120a] px-2 flex items-center text-[8px] font-mono text-[#4ade80]/70">
+            OFFLINE MODE: NON
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" onclick="sendCommand('heaterOn', true)" class="px-2 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-orange-400 border border-[#f97316]/40 hover:bg-[#161b22] transition">Chauffage ON</button>
+        <button type="button" onclick="sendCommand('heaterOn', false)" class="px-2 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-gray-400 border border-[#4b5563] hover:bg-[#161b22] transition">Chauffage OFF</button>
+        <button type="button" onclick="sendCommand('humidifierOn', true)" class="px-2 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-cyan-400 border border-[#06b6d4]/40 hover:bg-[#161b22] transition">Humidificateur ON</button>
+        <button type="button" onclick="sendCommand('humidifierOn', false)" class="px-2 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-gray-400 border border-[#4b5563] hover:bg-[#161b22] transition">Humidificateur OFF</button>
+        <button type="button" onclick="sendCommand('fanOn', true)" class="px-2 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-violet-400 border border-[#8b5cf6]/40 hover:bg-[#161b22] transition">Ventilateur ON</button>
+        <button type="button" onclick="sendCommand('fanOn', false)" class="px-2 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-gray-400 border border-[#4b5563] hover:bg-[#161b22] transition">Ventilateur OFF</button>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-[#30363d] grid gap-2">
+        <button type="button" onclick="runScenario('offline')" class="px-3 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-amber-400 border border-[#f59e0b]/40 hover:bg-[#161b22] transition">Scénario : Mode hors-ligne (SPIFFS)</button>
+        <button type="button" onclick="runScenario('online')" class="px-3 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-emerald-400 border border-[#10b981]/40 hover:bg-[#161b22] transition">Scénario : Mode normal</button>
+        <button type="button" onclick="triggerTurnover()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-[#0d1117] text-rose-400 border border-[#f43f5e]/40 hover:bg-[#161b22] transition">Scénario : Déclencher retournement</button>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-[#30363d]">
+        <h3 class="text-[11px] uppercase tracking-wide text-gray-400 mb-2">Espèce d'incubation</h3>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" id="speciesPouleBtn" onclick="selectSpecies('Poule (21j)')" class="px-2 py-2 rounded-lg text-[11px] font-semibold bg-[#0d1117] text-orange-400 border border-[#f97316]/40 hover:bg-[#161b22] transition">Poule (21j)</button>
+          <button type="button" id="speciesCailleBtn" onclick="selectSpecies('Caille (17j)')" class="px-2 py-2 rounded-lg text-[11px] font-semibold bg-[#0d1117] text-orange-400 border border-[#f97316]/40 hover:bg-[#161b22] transition">Caille (17j)</button>
+          <button type="button" id="speciesPintadeBtn" onclick="selectSpecies('Pintade (28j)')" class="px-2 py-2 rounded-lg text-[11px] font-semibold bg-[#0d1117] text-orange-400 border border-[#f97316]/40 hover:bg-[#161b22] transition">Pintade (28j)</button>
+        </div>
+        <div id="speciesInfo" class="mt-2 text-[11px] font-mono text-gray-400">Durée totale : — · Jour —/— · Œufs : —</div>
+      </div>
+    </section>
+
+    <!-- Supervision : KPIs, graphique, alertes, journal sync -->
+    <section id="supervisionPanel" class="lg:col-span-2 grid gap-6 content-start">
+      <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white uppercase tracking-wide mb-4">Indicateurs temps réel</h2>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-lg p-3">
+            <p class="text-[10px] uppercase tracking-wide text-gray-500">Température</p>
+            <p id="kpiTempValue" class="text-2xl font-mono text-white mt-1">—</p>
+            <p class="text-[10px] text-gray-500 mt-1">cible <span id="kpiTempTarget">—</span> °C</p>
+          </div>
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-lg p-3">
+            <p class="text-[10px] uppercase tracking-wide text-gray-500">Humidité</p>
+            <p id="kpiHumValue" class="text-2xl font-mono text-white mt-1">—</p>
+            <p class="text-[10px] text-gray-500 mt-1">cible <span id="kpiHumTarget">—</span> %</p>
+          </div>
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-lg p-3">
+            <p class="text-[10px] uppercase tracking-wide text-gray-500">Phase</p>
+            <p id="kpiPhaseValue" class="text-xl font-mono text-white mt-1">—</p>
+            <p class="text-[10px] text-gray-500 mt-1">lot <span id="kpiBatch">—</span></p>
+          </div>
+          <div class="bg-[#0d1117] border border-[#30363d] rounded-lg p-3">
+            <p class="text-[10px] uppercase tracking-wide text-gray-500">Statut</p>
+            <p id="kpiOfflineValue" class="text-sm font-mono text-white mt-1 mt-2">Mode normal</p>
+            <p class="text-[10px] text-gray-500 mt-1">porte <span id="kpiDoor">—</span> · eau <span id="kpiWater">OK</span></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-white uppercase tracking-wide">Suivi température / humidité</h2>
+          <span id="chartStatus" class="text-[11px] font-mono text-gray-400">En attente de données…</span>
+        </div>
+        <div class="h-[260px]">
+          <canvas id="telemetryChart" class="w-full h-full"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-semibold text-white uppercase tracking-wide">Phase &amp; progression du cycle</h2>
+          <div class="flex gap-2">
+            <button type="button" id="phaseIncubationBtn" onclick="setPhase('Incubation')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0d1117] text-sky-400 border border-[#38bdf8]/40">Incubation</button>
+            <button type="button" id="phaseEclosionBtn" onclick="setPhase('Éclosion')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0d1117] text-rose-400 border border-[#f43f5e]/40">Éclosion</button>
+          </div>
+        </div>
+        <div class="mt-2">
+          <div class="h-2.5 w-full bg-[#0d1117] rounded-full border border-[#30363d] overflow-hidden">
+            <div id="cycleProgressBar" class="h-full bg-[#58a6ff] rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div class="mt-2">
+            <span id="cycleProgressLabel" class="text-[11px] font-mono text-gray-400">Jour 1 / 21 — 4.76%</span>
+          </div>
+        </div>
+        <div id="milestonesGrid" class="mt-3 grid grid-cols-2 gap-2"></div>
+      </div>
+
+      <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-white uppercase tracking-wide mb-3">Prochain retournement (±45°)</h2>
+        <div class="flex flex-wrap items-baseline gap-3">
+          <span id="turnoverCountdown" class="text-2xl font-mono text-amber-400">--:--:--</span>
+          <span id="turnoverPosition" class="text-xs font-mono text-gray-400">Position : 0°</span>
+        </div>
+      </div>
+
+      <div class="grid gap-6 md:grid-cols-2">
+        <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+          <h2 class="text-sm font-semibold text-white uppercase tracking-wide mb-3">Journal des alertes</h2>
+          <ul id="alertsList" class="space-y-2 max-h-56 overflow-y-auto text-xs font-mono">
+            <li class="text-gray-500">Aucune alerte pour le moment.</li>
+          </ul>
+        </div>
+        <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+          <h2 class="text-sm font-semibold text-white uppercase tracking-wide mb-3">Journal temps réel (sync)</h2>
+          <div id="syncLog" class="h-56 overflow-y-auto bg-[#0d1117] border border-[#30363d] rounded-lg p-2 font-mono text-[11px] space-y-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Export Excel multi-onglets -->
+    <section id="exportPanel" class="lg:col-span-3 bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white uppercase tracking-wide mb-4">Rapport Excel — Incubateur</h2>
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="min-w-[180px]">
+          <label for="batchIdInput" class="block text-[11px] uppercase tracking-wide text-gray-400 mb-1">batchId (optionnel)</label>
+          <input id="batchIdInput" type="text" inputmode="text" placeholder="Ex : SIM-BATCH-123" class="w-full bg-[#0d1117] border border-[#30363d] rounded-lg px-3 py-2 text-sm text-gray-200 placeholder:text-gray-500 focus:outline-none focus:border-[#58a6ff] font-mono" />
+        </div>
+        <div class="w-32">
+          <label for="daysInput" class="block text-[11px] uppercase tracking-wide text-gray-400 mb-1">Période (jours)</label>
+          <input id="daysInput" type="number" min="1" max="90" value="30" class="w-full bg-[#0d1117] border border-[#30363d] rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#58a6ff]" />
+        </div>
+        <button id="excelDownloadBtn" type="button" onclick="downloadExcelReport()" class="px-5 py-2 rounded-lg text-sm font-semibold bg-[#238636] text-white border border-[#2ea043] hover:bg-[#2ea043] transition disabled:opacity-50 disabled:cursor-not-allowed">
+          Télécharger le rapport Excel
+        </button>
+        <span id="excelStatus" class="text-xs font-mono text-gray-400 pb-2">Prêt</span>
+      </div>
+      <p class="mt-3 text-xs text-gray-500">
+        Déclenche <code class="text-gray-400">GET /api/export/excel?batchId=...&amp;days=...</code>, puis télécharge le classeur multi-onglets
+        (<span class="text-gray-400">Synthese_KPI</span>, <span class="text-gray-400">Suivi_Horaire</span>, <span class="text-gray-400">Journal_Alertes</span>,
+        <span class="text-gray-400">Parametres_Cycle</span>) via <code class="text-gray-400">GET /api/export/excel/:fileName</code>.
+      </p>
+    </section>
+  </main>
+
+  <div id="notifications" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[90%]"></div>
+
+  <script src="/assets/js/socket.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/charts.js"></script>
+  <script src="/assets/js/dashboard.js"></script>
+</body>
+</html>
