@@ -7,6 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_BASE = process.env.API_BASE || 'http://localhost:3000/api/telemetry';
 const DAY = process.env.SIM_DAY || '2026-11-25';
 const DAYS = 10;
+// Clé de simulation (doit correspondre à DEVICE_API_KEYS dans .env pour deviceId SIM-01)
+const SIM_DEVICE_KEY = process.env.SIM_DEVICE_KEY || 'sim-device-key';
 
 const batchId = `SIM-BATCH-${Date.now()}`;
 const trames = [];
@@ -31,11 +33,20 @@ for (let i = 0; i < 120; i++) {
 }
 async function sendTrames() {
   for (const t of trames) {
-    const r = await fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t) });
-    if (!r.ok) throw new Error(`Erreur HTTP ${r.status}`);
+    const r = await fetch(API_BASE, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Device-Key': SIM_DEVICE_KEY,
+        'X-Device-Id': 'SIM-01'
+      },
+      body: JSON.stringify(t)
+    });
+    if (!r.ok) throw new Error(`Erreur HTTP ${r.status}: ${await r.text()}`);
     await sleep(50);
   }
-  console.log(`[simulate] ${trames.length} trames d'incubation envoyées vers ${API_BASE}`);}
+  console.log(`[simulate] ${trames.length} trames d'incubation envoyées vers ${API_BASE}`);
+}
 
 async function testerExport() {
   try {

@@ -7,3 +7,4 @@ venv/
 .pio/
 analytics/exports/*.xlsx
 !analytics/exports/.gitkeep
+Schematique/couveuse-iot/.history/

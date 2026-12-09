@@ -5,6 +5,7 @@
 import express from 'express';
 import { ValidationError, validatePayload, addToBuffer } from '../pipelines/telemetryPipeline.js';
 import db from '../config/mongo.js';
+import env from '../config/env.js';
 
 const router = express.Router();
 
@@ -13,10 +14,39 @@ function sendError(res, err) {
   res.status(status).json({ error: err.message, code: err.code || 'error' });
 }
 
-// POST /api/telemetry - réception d'une trame de télémétrie
-router.post('/telemetry', async (req, res) => {
+// Middleware d'authentification par clé device (X-Device-Key)
+function requireDeviceKey(req, res, next) {
+  const deviceId = req.body?.deviceId || req.headers['x-device-id'];
+  const apiKey = req.headers['x-device-key'];
+
+  if (!deviceId || typeof deviceId !== 'string') {
+    return res.status(400).json({ error: 'deviceId manquant (body ou header X-Device-Id)', code: 'missing_device_id' });
+  }
+  if (!apiKey || typeof apiKey !== 'string') {
+    return res.status(401).json({ error: 'Clé API manquante (header X-Device-Key)', code: 'missing_api_key' });
+  }
+
+  const expectedKey = env.DEVICE_API_KEYS?.[deviceId];
+  if (!expectedKey) {
+    return res.status(403).json({ error: 'DeviceId inconnu ou non autorisé', code: 'unknown_device' });
+  }
+  if (apiKey !== expectedKey) {
+    return res.status(401).json({ error: 'Clé API invalide', code: 'invalid_api_key' });
+  }
+
+  // Device authentifié, on continue
+  req.authenticatedDeviceId = deviceId;
+  next();
+}
+
+// POST /api/telemetry - réception d'une trame de télémétrie (protégée par X-Device-Key)
+router.post('/telemetry', requireDeviceKey, async (req, res) => {
   try {
     const payload = validatePayload(req.body);
+    // S'assurer que le deviceId du payload correspond à celui authentifié
+    if (payload.deviceId !== req.authenticatedDeviceId) {
+      return sendError(res, new ValidationError('deviceId du payload ne correspond pas à la clé d\'authentification'));
+    }
     const r = await addToBuffer(payload, { source: 'api' });
     res.status(201).json({ ok: true, ...r });
   } catch (err) {

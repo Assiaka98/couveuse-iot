@@ -1,3 +1,45 @@
 {
-  "model": "opencode/tidepool-alpha"
+  "$schema": "https://opencode.ai/config.json",
+  "model": "ollama/qwen2.5-coder:7b",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "permission": {
+    "edit": {
+      "*": "allow",
+      ".env": "deny",
+      ".env.*": "deny"
+    },
+    "bash": {
+      "*": "allow",
+      "rm -rf *": "deny",
+      "git push --force*": "deny",
+      "git reset --hard*": "deny"
+    }
+  },
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (local)",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "qwen2.5-coder:7b": {
+          "name": "Qwen 2.5 Coder 7B (local)"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "kicad": {
+      "type": "local",
+      "command": [
+        "/home/theboomer/Tools/kicad-mcp-server/.venv/bin/python",
+        "-m",
+        "kicad_mcp_server"
+      ],
+      "enabled": true
+    }
+  }
 }

@@ -82,7 +82,7 @@
       </div>
     </section>
 
-    <!-- Supervision : KPIs, graphique, alertes, journal sync -->
+    <!-- Supervision : KPIs, IA décisionnelle, graphique, alertes, journal sync -->
     <section id="supervisionPanel" class="lg:col-span-2 grid gap-6 content-start">
       <div class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
         <h2 class="text-sm font-semibold text-white uppercase tracking-wide mb-4">Indicateurs temps réel</h2>
@@ -104,9 +104,31 @@
           </div>
           <div class="bg-[#0d1117] border border-[#30363d] rounded-lg p-3">
             <p class="text-[10px] uppercase tracking-wide text-gray-500">Statut</p>
-            <p id="kpiOfflineValue" class="text-sm font-mono text-white mt-1 mt-2">Mode normal</p>
+            <p id="kpiOfflineValue" class="text-sm font-mono text-white mt-2">Mode normal</p>
             <p class="text-[10px] text-gray-500 mt-1">porte <span id="kpiDoor">—</span> · eau <span id="kpiWater">OK</span></p>
           </div>
+        </div>
+      </div>
+
+      <!-- Diagnostic IA décisionnel pleine largeur dans la colonne de supervision -->
+      <div id="aiAdvisorCard" class="bg-[#161b22] border border-[#30363d] rounded-xl p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-sm font-semibold text-white uppercase tracking-wide whitespace-nowrap">Diagnostic IA Décisionnel</h2>
+            <span id="aiRiskBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-[#0d1117] text-gray-400 border border-[#30363d]">
+              En attente
+            </span>
+          </div>
+          <button id="aiRefreshBtn" type="button" onclick="requestAiAdvice()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0d1117] text-sky-400 border border-[#38bdf8]/40 hover:bg-[#161b22] transition whitespace-nowrap">
+            Analyser maintenant
+          </button>
+        </div>
+        <p id="aiSummary" class="text-xs text-gray-300 leading-relaxed">
+          Aucun diagnostic IA généré pour le moment. Cliquez sur « Analyser maintenant » ou poussez de la télémétrie.
+        </p>
+        <ul id="aiRecommendations" class="mt-3 space-y-2 text-xs font-mono"></ul>
+        <div id="aiMeta" class="mt-3 pt-2 border-t border-[#30363d] text-[11px] font-mono text-gray-500">
+          Modèle : — · Source : — · Sécurités critiques : locales ESP32
         </div>
       </div>
 

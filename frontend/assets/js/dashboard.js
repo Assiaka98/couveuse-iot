@@ -479,3 +479,94 @@ if (document.readyState !== "loading") {
 } else {
   document.addEventListener("DOMContentLoaded", initDashboard);
 }
+
+function renderAiAdvice(advice) {
+  if (!advice || typeof advice !== "object") return;
+  var badge = document.getElementById("aiRiskBadge");
+  var summaryEl = document.getElementById("aiSummary");
+  var listEl = document.getElementById("aiRecommendations");
+  var metaEl = document.getElementById("aiMeta");
+
+  var risk = String(advice.riskLevel || "normal").toLowerCase();
+  if (badge) {
+    var badgeClass = risk === "critique"
+      ? "px-2.5 py-0.5 rounded-full text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/40"
+      : (risk === "vigilance"
+          ? "px-2.5 py-0.5 rounded-full text-xs font-mono bg-amber-500/15 text-amber-300 border border-amber-500/40"
+          : "px-2.5 py-0.5 rounded-full text-xs font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/40");
+    badge.className = badgeClass;
+    badge.textContent = risk.toUpperCase();
+  }
+
+  if (summaryEl) {
+    summaryEl.textContent = advice.summary || "Diagnostic disponible.";
+  }
+
+  if (listEl) {
+    var recs = Array.isArray(advice.recommendations) ? advice.recommendations : [];
+    listEl.innerHTML = "";
+    recs.forEach(function (rec) {
+      var li = document.createElement("li");
+      li.className = "px-2.5 py-2 rounded-lg bg-[#0d1117] border border-[#30363d] text-gray-200";
+      var targets = "";
+      if (rec.suggestedTargetTempC != null || rec.suggestedTargetHumidityPct != null) {
+        targets = " · Cibles suggérées : " +
+          (rec.suggestedTargetTempC != null ? rec.suggestedTargetTempC + " °C" : "—") +
+          " / " +
+          (rec.suggestedTargetHumidityPct != null ? rec.suggestedTargetHumidityPct + " %" : "—");
+      }
+      li.textContent = "[" + (rec.code || "CONSEIL") + "] " + (rec.message || "") + targets;
+      listEl.appendChild(li);
+    });
+  }
+
+  if (metaEl) {
+    metaEl.textContent =
+      "Modèle : " + (advice.model || "local") +
+      " · Mode : " + (advice.fallbackUsed ? "Repli déterministe (" + (advice.fallbackReason || "local") + ")" : "LLM Ollama") +
+      " · Sécurités critiques : locales ESP32";
+  }
+}
+
+function handleAiAdviceEvent(advice) {
+  machineState.aiAdvice = advice;
+  renderAiAdvice(advice);
+  logSyncEvent("info", "Diagnostic IA mis à jour (" + (advice && advice.riskLevel ? advice.riskLevel : "ok") + ")");
+  return advice;
+}
+
+function requestAiAdvice() {
+  var btn = document.getElementById("aiRefreshBtn");
+  if (btn) btn.disabled = true;
+  if (summaryEl = document.getElementById("aiSummary")) {
+    summaryEl.textContent = "Analyse en cours via le conseiller IA...";
+  }
+
+  var speciesKey = String(machineState.species || "poule").split(" ")[0].toLowerCase();
+  var body = {
+    species: speciesKey,
+  };
+  if (machineState.batchId) body.batchId = machineState.batchId;
+  if (machineState.deviceId) body.deviceId = machineState.deviceId;
+
+  return fetch("/api/ai/advise", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+    .then(function (res) { return res.json(); })
+    .then(function (json) {
+      if (json && json.ok && json.advice) {
+        handleAiAdviceEvent(json.advice);
+      } else {
+        logSyncEvent("warn", "Réponse IA incomplète");
+      }
+      return json;
+    })
+    .catch(function (err) {
+      logSyncEvent("error", "Erreur appel /api/ai/advise : " + (err && err.message ? err.message : "réseau"));
+    })
+    .finally(function () {
+      if (btn) btn.disabled = false;
+    });
+}

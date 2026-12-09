@@ -154,6 +154,14 @@ function handleWsRawMessage(raw) {
 
   if (typeof handleSyncEvent === "function") return handleSyncEvent(data);
   logSyncEvent("info", "Événement temps réel reçu : " + type);
+
+  if (type === "ai_advice") {
+    var advicePayload = data.payload || data.advice || data;
+    if (typeof handleAiAdviceEvent === "function") return handleAiAdviceEvent(advicePayload);
+    logSyncEvent("info", "Événement ai_advice reçu");
+    return data;
+  }
+
   return data;
 }
 

@@ -16,6 +16,16 @@ const MAX_TEMPERATURE = 45;
 const MIN_HUMIDITY = 10;
 const MAX_HUMIDITY = 95;
 
+// Plages pour capteurs bruts et consignes (cohérence firmware config.h)
+const MIN_RAW_TEMP = 0;
+const MAX_RAW_TEMP = 50;
+const MIN_TARGET_TEMP = 35;
+const MAX_TARGET_TEMP = 39.5;
+const MIN_TARGET_HUM = 35;
+const MAX_TARGET_HUM = 85;
+const MIN_TURN_ANGLE = 0;
+const MAX_TURN_ANGLE = 90;
+
 const buffer = [];
 let flushTimer = null;
 
@@ -97,11 +107,31 @@ export function validatePayload(payload) {
       throw new ValidationError(`telemetry.${field} doit être un nombre dans la plage autorisée`);
     }
   }
+  // Capteurs bruts optionnels (SHT31, DS18B20) — validation de plage si présents
+  if (t.tempSht31C !== undefined && !isValidNumber(t.tempSht31C, MIN_RAW_TEMP, MAX_RAW_TEMP)) {
+    throw new ValidationError('telemetry.tempSht31C doit être un nombre entre 0 et 50 °C');
+  }
+  if (t.tempDs18b20C !== undefined && !isValidNumber(t.tempDs18b20C, MIN_RAW_TEMP, MAX_RAW_TEMP)) {
+    throw new ValidationError('telemetry.tempDs18b20C doit être un nombre entre 0 et 50 °C');
+  }
+  // Consignes optionnelles
+  if (t.targetTempC !== undefined && !isValidNumber(t.targetTempC, MIN_TARGET_TEMP, MAX_TARGET_TEMP)) {
+    throw new ValidationError(`telemetry.targetTempC doit être un nombre entre ${MIN_TARGET_TEMP} et ${MAX_TARGET_TEMP} °C`);
+  }
+  if (t.targetHumidityPct !== undefined && !isValidNumber(t.targetHumidityPct, MIN_TARGET_HUM, MAX_TARGET_HUM)) {
+    throw new ValidationError(`telemetry.targetHumidityPct doit être un nombre entre ${MIN_TARGET_HUM} et ${MAX_TARGET_HUM} %`);
+  }
   if (t.doorOpen !== undefined && typeof t.doorOpen !== 'boolean') {
     throw new ValidationError('telemetry.doorOpen doit être un booléen');
   }
   if (t.waterLevelLow !== undefined && typeof t.waterLevelLow !== 'boolean') {
     throw new ValidationError('telemetry.waterLevelLow doit être un booléen');
+  }
+  if (t.sensorDriftWarning !== undefined && typeof t.sensorDriftWarning !== 'boolean') {
+    throw new ValidationError('telemetry.sensorDriftWarning doit être un booléen');
+  }
+  if (t.alarmActive !== undefined && typeof t.alarmActive !== 'boolean') {
+    throw new ValidationError('telemetry.alarmActive doit être un booléen');
   }
 
   const a = payload.actuators;
@@ -111,6 +141,9 @@ export function validatePayload(payload) {
     }
     if (a.nextTurnInSec !== undefined && !Number.isFinite(a.nextTurnInSec)) {
       throw new ValidationError('actuators.nextTurnInSec doit être un nombre');
+    }
+    if (a.turnerAngleDeg !== undefined && !isValidNumber(a.turnerAngleDeg, MIN_TURN_ANGLE, MAX_TURN_ANGLE)) {
+      throw new ValidationError(`actuators.turnerAngleDeg doit être un nombre entre ${MIN_TURN_ANGLE} et ${MAX_TURN_ANGLE}`);
     }
   }
   if (typeof payload.timestamp !== 'number' && Number.isFinite(payload.timestamp) === false && typeof payload.timestamp !== 'string') {

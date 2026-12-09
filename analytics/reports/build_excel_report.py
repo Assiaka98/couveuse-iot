@@ -58,7 +58,7 @@ DEFAULT_MONGO_DB = "couveuse_iot"
 def _load_env() -> None:
     candidates = [
         PROJECT_ROOT / "backend" / ".env",
-        Path("/home/theboomer/Dev/couveuse-iot/backend/.env"),
+        PROJECT_ROOT / ".env",
     ]
     for candidate in candidates:
         if candidate.is_file():

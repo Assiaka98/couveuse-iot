@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "author": "Sangue Incubator",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "ntc10k", "top": -120, "left": 220, "attrs": { "label": "NTC 10K (GPIO34)" } },
+    { "type": "wokwi-resistor", "id": "r_ntc_series", "top": -40, "left": 180, "attrs": { "value": "10000" } },
+    { "type": "wokwi-led", "id": "led_heater", "top": 20, "left": 240, "attrs": { "color": "red", "label": "HEATER" } },
+    { "type": "wokwi-led", "id": "led_hum", "top": 80, "left": 240, "attrs": { "color": "blue", "label": "HUM" } },
+    { "type": "wokwi-led", "id": "led_fan", "top": 140, "left": 240, "attrs": { "color": "green", "label": "FAN" } },
+    { "type": "wokwi-led", "id": "led_alarm", "top": 200, "left": 240, "attrs": { "color": "yellow", "label": "ALARM" } },
+    { "type": "wokwi-pushbutton", "id": "btn_door", "top": 260, "left": -160, "attrs": { "label": "DOOR (23)" } },
+    { "type": "wokwi-pushbutton", "id": "btn_water", "top": 320, "left": -160, "attrs": { "label": "WATER_LOW (35)" } }
+  ],
+  "connections": [
+    [ "ntc10k:VCC", "esp:3V3", "red", [] ],
+    [ "ntc10k:GND", "esp:GND.1", "black", [] ],
+    [ "ntc10k:SIG", "esp:D34", "green", [] ],
+    [ "r_ntc_series:1", "esp:3V3", "red", [] ],
+    [ "r_ntc_series:2", "esp:D34", "green", [] ],
+    [ "led_heater:A", "esp:D25", "red", [] ],
+    [ "led_heater:C", "esp:GND.1", "black", [] ],
+    [ "led_hum:A", "esp:D26", "blue", [] ],
+    [ "led_hum:C", "esp:GND.1", "black", [] ],
+    [ "led_fan:A", "esp:D27", "green", [] ],
+    [ "led_fan:C", "esp:GND.1", "black", [] ],
+    [ "led_alarm:A", "esp:D14", "yellow", [] ],
+    [ "led_alarm:C", "esp:GND.1", "black", [] ],
+    [ "btn_door:1.l", "esp:D23", "orange", [] ],
+    [ "btn_door:2.l", "esp:3V3", "red", [] ],
+    [ "btn_water:1.l", "esp:D35", "cyan", [] ],
+    [ "btn_water:2.l", "esp:3V3", "red", [] ]
+  ]
+}
