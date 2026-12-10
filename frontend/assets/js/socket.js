@@ -13,17 +13,16 @@ var wsReconnectAttempts = 0;
 var wsReconnectDelay = 1000;
 var wsShouldReconnect = true;
 
-function setWsStatus(connected) {
-  var el = document.getElementById("wsStatus");
-  if (!el) return;
-  if (connected) {
-    el.textContent = "● Connecté";
-    el.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-emerald-400 border border-[#10b981]/40";
-  } else {
-    el.textContent = "○ Reconnexion…";
-    el.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-amber-400 border border-[#f59e0b]/40";
+var WS_URL = (function resolveWsUrl() {
+  if (typeof window !== "undefined" && window.WS_URL) {
+    return window.WS_URL;
   }
-}
+  if (typeof window !== "undefined" && window.location && window.location.host) {
+    var protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return protocol + "//" + window.location.host;
+  }
+  return "ws://localhost:3000";
+})();
 
 function logSyncEvent(level, message) {
   var safeLevel = ["debug", "info", "warn", "error"].indexOf(level) !== -1 ? level : "info";
