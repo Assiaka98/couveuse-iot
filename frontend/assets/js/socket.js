@@ -24,6 +24,18 @@ var WS_URL = (function resolveWsUrl() {
   return "ws://localhost:3000";
 })();
 
+function setWsStatus(connected) {
+  var el = document.getElementById("wsStatus");
+  if (!el) return;
+  if (connected) {
+    el.textContent = "● Connecté";
+    el.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-emerald-400 border border-[#10b981]/40";
+  } else {
+    el.textContent = "○ Reconnexion…";
+    el.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-amber-400 border border-[#f59e0b]/40";
+  }
+}
+
 function logSyncEvent(level, message) {
   var safeLevel = ["debug", "info", "warn", "error"].indexOf(level) !== -1 ? level : "info";
   var consoleFn = safeLevel === "error" ? console.error : safeLevel === "warn" ? console.warn : console.log;
