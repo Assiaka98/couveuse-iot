@@ -6,17 +6,17 @@
 // 1. IDENTIFICATION PROJET & API BACKEND SANGUÉ
 // ============================================================================
 #define DEVICE_ID                   "ESP32-SANGUE-01"
-#define DEVICE_API_KEY              "changeme-device-key"   // Clé d'authentification envoyée au backend (X-Device-Key)
+#define DEVICE_API_KEY              "sgk-prod-8492-x9"   // Clé d'authentification envoyée au backend (X-Device-Key)
 #define DEFAULT_BATCH_ID            "LOT-DKR-2026-04"
-#define API_TELEMETRY_URL           "http://192.168.1.50:3000/api/telemetry"  // À adapter pour Systalink
+#define API_TELEMETRY_URL           "https://couveuse-iot-ad04f79a.platform-systalink.com/api/telemetry" // À adapter pour Systalink
 #define HTTP_REQUEST_TIMEOUT_MS     5000U
 #define SPIFFS_BUFFER_PATH          "/sangue_offline.jsonl"
 
 // ============================================================================
 // 2. RÉSEAU WI-FI & SYNCHRONISATION HORAIRE (NTP)
 // ============================================================================
-#define WIFI_SSID                   "Wokwi-GUEST"
-#define WIFI_PASSWORD               ""
+#define WIFI_SSID                   "A07 de issiaka"
+#define WIFI_PASSWORD               "7fc48ax4snyk7k5"
 #define WIFI_RECONNECT_MS           5000U
 #define NTP_SERVER_PRIMARY          "pool.ntp.org"
 #define NTP_SERVER_SECONDARY        "time.nist.gov"
