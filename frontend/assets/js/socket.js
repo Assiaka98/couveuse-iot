@@ -6,13 +6,6 @@
  * - Réception normalisée des événements : telemetry, alert, sync, export_ready
  */
 
-var WS_URL = window.WS_URL || "ws://localhost:3000";
-var wsInstance = null;
-var wsReconnectTimer = null;
-var wsReconnectAttempts = 0;
-var wsReconnectDelay = 1000;
-var wsShouldReconnect = true;
-
 var WS_URL = (function resolveWsUrl() {
   if (typeof window !== "undefined" && window.WS_URL) {
     return window.WS_URL;
@@ -23,6 +16,12 @@ var WS_URL = (function resolveWsUrl() {
   }
   return "ws://localhost:3000";
 })();
+
+var wsInstance = null;
+var wsReconnectTimer = null;
+var wsReconnectAttempts = 0;
+var wsReconnectDelay = 1000;
+var wsShouldReconnect = true;
 
 function setWsStatus(connected) {
   var el = document.getElementById("wsStatus");
