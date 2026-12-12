@@ -75,6 +75,19 @@
 #define SENSOR_MAX_DELTA_C          0.8f      // Écart max toléré avant alerte dérive
 #define SENSOR_DRIFT_CONFIRM_COUNT  15U       // 15 lectures consécutives (~30s)
 
+// Plages physiques réalistes pour validation capteurs (couveuse 30-45°C, 10-95% HR)
+// Utilisées pour rejeter lectures aberrantes (capteur absent, débranché, grillé, GPIO flottant)
+#define SENSOR_TEMP_MIN_C           0.0f      // Minimum physique absolu capteur
+#define SENSOR_TEMP_MAX_C           60.0f     // Maximum physique absolu capteur
+#define SENSOR_HUM_MIN_PCT          0.0f      // Minimum physique absolu humidité
+#define SENSOR_HUM_MAX_PCT          100.0f    // Maximum physique absolu humidité
+
+// Plage opérationnelle couveuse (backend attend temperatureC ∈ [30,45], humidityPct ∈ [10,95])
+#define INCUBATOR_TEMP_MIN_C        15.0f     // Seuil bas fallback temperatureC (marge sécurité)
+#define INCUBATOR_TEMP_MAX_C        50.0f     // Seuil haut fallback temperatureC
+#define INCUBATOR_HUM_MIN_PCT       0.0f      // Seuil bas fallback humidityPct
+#define INCUBATOR_HUM_MAX_PCT       100.0f    // Seuil haut fallback humidityPct
+
 // ============================================================================
 // 5. PÉRIODES D'EXÉCUTION DES TÂCHES FREERTOS (ms)
 // ============================================================================
