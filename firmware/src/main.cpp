@@ -52,7 +52,6 @@ static IncubatorState incubatorState = {
   "2026-11-29T15:28:00Z",       // timestampIso
   "2026-11-29"                  // dayStr
 };
-
 static void enqueueCommand(const IncubatorCommand& cmd) {
   if (cmdQueue != nullptr) {
     xQueueSend(cmdQueue, &cmd, pdMS_TO_TICKS(25));
@@ -259,6 +258,7 @@ static void taskNetwork(void* pvParameters) {
       xSemaphoreGive(stateMutex);
     }
 
+    Serial.println("[TaskNetwork] Execution networkClientStep...");
     networkClientStep(localSnap);
 
     if (stateMutex != nullptr && xSemaphoreTake(stateMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -275,6 +275,9 @@ static void taskNetwork(void* pvParameters) {
 
 void setup() {
   Serial.begin(MONITOR_SERIAL_BAUD);
+  delay(1000);
+  Serial.println("=== Couveuse IoT - Firmware v1.0.0 ===");
+  Serial.println("Initialisation du système...");
   NextionSerial.begin(NEXTION_BAUD_RATE, SERIAL_8N1, PIN_NEXTION_RX, PIN_NEXTION_TX);
 
   cmdQueue = xQueueCreate(16, sizeof(IncubatorCommand));

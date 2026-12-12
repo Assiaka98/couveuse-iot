@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <SPIFFS.h>
 #include <ArduinoJson.h>
@@ -37,7 +38,6 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
   doc["batchId"] = state.batchId;
   doc["day"] = state.dayStr;
   doc["phase"] = (state.phase == IncubatorPhase::ECLOSION) ? "eclosion" : "incubation";
-  // timestamp en epoch_ms (nombre) comme attendu par le backend
   doc["timestamp"] = (uint64_t)millis();
 
   JsonObject telemetry = doc["telemetry"].to<JsonObject>();
@@ -46,16 +46,19 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
   } else {
     telemetry["temperatureC"] = nullptr;
   }
+
   if (!isnan(state.tempSht31C)) {
     telemetry["tempSht31C"] = state.tempSht31C;
   } else {
     telemetry["tempSht31C"] = nullptr;
   }
+
   if (!isnan(state.tempNtc10kC)) {
     telemetry["tempNtc10kC"] = state.tempNtc10kC;
   } else {
     telemetry["tempNtc10kC"] = nullptr;
   }
+
   telemetry["humidityPct"] = isnan(state.humCurrent) ? 0.0f : state.humCurrent;
 
   JsonObject actuators = doc["actuators"].to<JsonObject>();
@@ -71,12 +74,17 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
 
 static bool postJsonPayload(const String& payload) {
   if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("[HTTP] POST ignore : WiFi non connecte");
     return false;
   }
 
+  WiFiClientSecure client;
+  client.setInsecure();
+
   HTTPClient http;
   http.setTimeout(HTTP_REQUEST_TIMEOUT_MS);
-  if (!http.begin(API_TELEMETRY_URL)) {
+  if (!http.begin(client, API_TELEMETRY_URL)) {
+    Serial.println("[HTTP] Echec http.begin() sur URL télémétrie");
     return false;
   }
 
@@ -84,6 +92,10 @@ static bool postJsonPayload(const String& payload) {
   http.addHeader("X-Device-Id", DEVICE_ID);
   http.addHeader("X-Device-Key", DEVICE_API_KEY);
   int httpCode = http.POST(payload);
+  Serial.printf("[HTTP] POST telemetry -> code %d\n", httpCode);
+  if (httpCode <= 0) {
+    Serial.printf("[HTTP] Erreur transport : %s\n", http.errorToString(httpCode).c_str());
+  }
   http.end();
 
   return (httpCode >= 200 && httpCode < 300);
@@ -131,6 +143,10 @@ static void flushSpiffsBuffer() {
 static void ensureWifiConnection(IncubatorState& state) {
   wl_status_t status = WiFi.status();
   if (status == WL_CONNECTED) {
+    if (!state.wifiConnected) {
+      Serial.print("[WiFi] Connecte ! IP : ");
+      Serial.println(WiFi.localIP());
+    }
     state.wifiConnected = true;
     if (!ntpConfigured) {
       configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER_PRIMARY, NTP_SERVER_SECONDARY);
@@ -141,10 +157,10 @@ static void ensureWifiConnection(IncubatorState& state) {
 
   state.wifiConnected = false;
 
-  // Ne pas appeler WiFi.begin() si une tentative est déjà en cours (évite "sta is connecting, cannot set config")
   unsigned long now = millis();
   if (status != WL_IDLE_STATUS && (now - lastWifiAttemptMs >= WIFI_RECONNECT_MS)) {
     lastWifiAttemptMs = now;
+    Serial.printf("[WiFi] Connexion a %s (status=%d)...\n", WIFI_SSID, status);
     WiFi.disconnect(false);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
@@ -161,6 +177,7 @@ void networkClientInit(IncubatorState& state) {
   WiFi.setAutoReconnect(true);
 
   if (WIFI_SSID[0] != '\0' && strcmp(WIFI_SSID, "TON_WIFI_SSID") != 0) {
+    Serial.printf("[WiFi] Demarrage vers %s\n", WIFI_SSID);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
 
@@ -184,3 +201,6 @@ void networkClientStep(IncubatorState& state) {
     appendSpiffsBuffer(payload);
   }
 }
+
+
+

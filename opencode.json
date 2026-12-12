@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "ollama/qwen2.5-coder:7b",
+  "model": "openrouter/nvidia/nemotron-3-nano-30b-a3b",
   "instructions": [
     "AGENTS.md"
   ],
@@ -27,6 +27,19 @@
       "models": {
         "qwen2.5-coder:7b": {
           "name": "Qwen 2.5 Coder 7B (local)"
+        }
+      }
+    },
+    "openrouter": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OpenRouter",
+      "options": {
+        "baseURL": "https://openrouter.ai/api/v1",
+        "apiKey": "{env:OPENROUTER_API_KEY}"
+      },
+      "models": {
+        "nvidia/nemotron-3-nano-30b-a3b": {
+          "name": "Nemotron (OpenRouter)"
         }
       }
     }
