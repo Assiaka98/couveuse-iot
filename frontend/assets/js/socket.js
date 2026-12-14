@@ -161,6 +161,11 @@ function handleWsRawMessage(raw) {
     logSyncEvent("info", "Événement export_ready reçu");
     return data;
   }
+  if (type === "device_status") {
+    if (typeof handleDeviceStatusEvent === "function") return handleDeviceStatusEvent(data);
+    logSyncEvent("info", "État appareil (device_status) reçu : " + type);
+    return data;
+  }
 
   if (typeof handleSyncEvent === "function") return handleSyncEvent(data);
   logSyncEvent("info", "Événement temps réel reçu : " + type);

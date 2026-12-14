@@ -60,6 +60,116 @@ function updateOfflineBadge() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// État matériel ESP32 (heartbeat) — distinct du lien WebSocket navigateur
+// ---------------------------------------------------------------------------
+
+var espState = {
+  deviceId: "ESP32-SANGUE-01",
+  online: false,
+  lastTelemetryAt: null,
+  lastTelemetryAtMs: null, // Date.parse(lastTelemetryAt) pour le calcul d'ancienneté local
+  ageMs: null,
+  transition: null,
+};
+
+var espLocalTimer = null;
+const ESP_OFFLINE_TIMEOUT_MS = 25000; // doit coïncider avec DEVICE_OFFLINE_TIMEOUT_MS côté serveur
+
+function formatEspAgeLabel(ms) {
+  if (!Number.isFinite(ms)) return "";
+  var seconds = Math.floor(Math.max(0, ms) / 1000);
+  if (seconds < 60) {
+    return "dernière trame il y a " + seconds + " s";
+  }
+  var d = new Date(ms);
+  return "dernière trame " + d.toLocaleTimeString("fr-FR", { hour12: false });
+}
+
+function updateEspBadge() {
+  var el = document.getElementById("espStatus");
+  if (!el) return;
+  var now = Date.now();
+  if (espState.online === true) {
+    var ageLabel = espState.lastTelemetryAtMs != null ? " · " + formatEspAgeLabel(now - espState.lastTelemetryAtMs) : "";
+    el.textContent = "● ESP32 en ligne" + ageLabel;
+    el.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-emerald-400 border border-[#10b981]/40";
+  } else {
+    var ageLabel = espState.lastTelemetryAtMs != null ? " · " + formatEspAgeLabel(now - espState.lastTelemetryAtMs) : "";
+    el.textContent = "○ ESP32 hors-ligne" + ageLabel;
+    el.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0d1117] text-rose-400 border border-[#f43f5e]/40";
+  }
+}
+
+/**
+ * Met à jour l'état matériel de l'ESP32.
+ * Une ligne de journal n'est ajoutée que sur une véritable transition d'état
+ * (en ligne <-> hors-ligne), jamais à chaque trame de télémétrie.
+ */
+function setEspOnline(online, transition, lastTelemetryAt) {
+  var previous = espState.online;
+  espState.online = online === true;
+  espState.transition = transition || null;
+  if (lastTelemetryAt) {
+    espState.lastTelemetryAt = lastTelemetryAt;
+    var ms = Date.parse(lastTelemetryAt);
+    espState.lastTelemetryAtMs = Number.isFinite(ms) ? ms : null;
+  }
+  if (previous !== espState.online) {
+    if (espState.online) {
+      logSyncEvent("info", "ESP32-SANGUE-01 en ligne");
+    } else {
+      var suffix = transition === "offline" ? " — aucune trame reçue depuis plus de 25 s" : "";
+      logSyncEvent("warn", "ESP32-SANGUE-01 hors ligne" + suffix);
+    }
+  }
+  updateEspBadge();
+}
+
+function handleDeviceStatusEvent(data) {
+  if (!data || typeof data !== "object") return data;
+  espState.deviceId = data.deviceId || espState.deviceId;
+  espState.ageMs = Number.isFinite(data.ageMs) ? data.ageMs : null;
+  setEspOnline(data.online === true, data.transition || null, data.lastTelemetryAt || null);
+  return data;
+}
+
+async function fetchDeviceStatus() {
+  try {
+    var data = await apiFetch("/api/device/status");
+    if (data) {
+      espState.deviceId = data.deviceId || espState.deviceId;
+      espState.ageMs = data.ageMs;
+      setEspOnline(data.online === true, null, data.lastTelemetryAt || null);
+    }
+  } catch (e) {
+    // Endpoint indisponible : le statut sera corrigé à l'ouverture WebSocket
+  }
+}
+
+function startEspLocalWatchdog() {
+  if (espLocalTimer) {
+    clearInterval(espLocalTimer);
+    espLocalTimer = null;
+  }
+  // Contrôle local toutes les secondes : bascule en hors-ligne même sans nouveau
+  // message WebSocket si aucune trame n'est reçue depuis plus de 25 s.
+  espLocalTimer = setInterval(function () {
+    if (espState.online !== true) return;
+    if (espState.lastTelemetryAtMs == null) return;
+    if (Date.now() - espState.lastTelemetryAtMs > ESP_OFFLINE_TIMEOUT_MS) {
+      setEspOnline(false, "offline", null);
+    }
+  }, 1000);
+}
+
+function stopEspLocalWatchdog() {
+  if (espLocalTimer) {
+    clearInterval(espLocalTimer);
+    espLocalTimer = null;
+  }
+}
+
 function updateKpiUI() {
   var tempEl = document.getElementById("kpiTempValue");
   var humEl = document.getElementById("kpiHumValue");
@@ -437,6 +547,7 @@ function initDashboard() {
 
   updateMachineStateBadge();
   updateOfflineBadge();
+  updateEspBadge();
   updateKpiUI();
   updateNextionUI();
   setChartStatus("En attente de données…");
@@ -472,6 +583,10 @@ function initDashboard() {
       }
     }).catch(function () { /* état initial statique */ });
   }
+
+  fetchDeviceStatus().then(function () {
+    startEspLocalWatchdog();
+  });
 }
 
 if (document.readyState !== "loading") {
@@ -479,6 +594,10 @@ if (document.readyState !== "loading") {
 } else {
   document.addEventListener("DOMContentLoaded", initDashboard);
 }
+
+window.addEventListener("beforeunload", function () {
+  stopEspLocalWatchdog();
+});
 
 function renderAiAdvice(advice) {
   if (!advice || typeof advice !== "object") return;

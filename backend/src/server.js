@@ -12,6 +12,15 @@ import { generateIncubatorAdvice } from "./services/aiAdvisor.js";
 import { flushBuffer, startFlushInterval } from "./pipelines/telemetryPipeline.js";
 import { startRollupInterval } from "./pipelines/hourlyRollupJob.js";
 import { createLiveSocketController, setLiveEmitter } from "./sockets/liveStream.js";
+import {
+  updatePresence,
+  getDeviceStatus,
+  startWatchdog,
+  stopWatchdog,
+  setDeviceStatusEmitter,
+  DEFAULT_DEVICE_ID,
+  DEVICE_STATUS_EVENT,
+} from "./services/devicePresence.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -25,6 +34,9 @@ const wss = new WebSocketServer({ server: httpServer });
 const wsHolderSet = wsHolder;
 const liveSockets = createLiveSocketController({ wss, clients: wsClients, holder: wsHolder });
 const PORT = env.PORT || 3000;
+
+// Câble l'émission des événements device_status vers tous les clients WebSocket connectés.
+setDeviceStatusEmitter((payload) => liveSockets.broadcast(payload.type, payload));
 
 // --- CORS middleware (configurable via env.CORS_ORIGIN) ---
 function corsMiddleware(req, res, next) {
@@ -86,6 +98,26 @@ wss.on("connection", (ws, req) => {
     return;
   }
   liveSockets.handleConnection(ws);
+
+  // Envoie immédiatement l'état courant de présence de l'ESP32 au nouveau client,
+  // afin que le dashboard affiche le bon statut matériel sans attendre une trame.
+  try {
+    const status = getDeviceStatus(DEFAULT_DEVICE_ID);
+    if (ws.readyState === 1) {
+      ws.send(
+        JSON.stringify({
+          type: DEVICE_STATUS_EVENT,
+          deviceId: status.deviceId,
+          online: status.online,
+          lastTelemetryAt: status.lastTelemetryAt,
+          transition: null,
+          initial: true,
+        })
+      );
+    }
+  } catch (err) {
+    console.error("[ws] échec envoi état courant device_status", err?.message);
+  }
 });
 
 async function start() {
@@ -113,6 +145,7 @@ async function start() {
 
   startFlushInterval(3000);
   startRollupInterval(15 * 60 * 1000);
+  startWatchdog();
 
   setLiveEmitter((type, payload) => {
     liveSockets.broadcast(type, payload);
@@ -130,6 +163,7 @@ async function start() {
   });
 
   process.on("SIGINT", async () => {
+    stopWatchdog();
     await flushBuffer().catch(() => {});
     if (db && typeof db.close === "function") {
       await db.close().catch(() => {});

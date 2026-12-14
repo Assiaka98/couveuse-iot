@@ -6,6 +6,11 @@ import express from 'express';
 import { ValidationError, validatePayload, addToBuffer } from '../pipelines/telemetryPipeline.js';
 import db from '../config/mongo.js';
 import env from '../config/env.js';
+import {
+  updatePresence,
+  getDeviceStatus,
+  DEFAULT_DEVICE_ID,
+} from '../services/devicePresence.js';
 
 const router = express.Router();
 
@@ -49,6 +54,12 @@ router.post('/telemetry', requireDeviceKey, async (req, res) => {
     }
     const r = await addToBuffer(payload, { source: 'api' });
     res.status(201).json({ ok: true, ...r });
+    // Mise à jour de la présence (heartbeat) uniquement sur une trame acceptée (201)
+    try {
+      updatePresence(req.authenticatedDeviceId);
+    } catch (err) {
+      console.error('[api] échec mise à jour présence device', err?.message);
+    }
   } catch (err) {
     if (err instanceof ValidationError) {
       return sendError(res, err);
@@ -68,6 +79,12 @@ router.get('/telemetry/last', async (req, res) => {
   } catch (err) {
     sendError(res, err);
   }
+});
+
+// GET /api/device/status — statut de présence (heartbeat) du matériel ESP32
+router.get('/device/status', (_req, res) => {
+  const deviceId = (_req.query && _req.query.deviceId) || DEFAULT_DEVICE_ID;
+  res.json(getDeviceStatus(deviceId));
 });
 
 // GET /api/batches
