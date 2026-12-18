@@ -11,8 +11,8 @@ import { emitLive, WS_EVENT_TYPES } from '../sockets/liveStream.js';
 const BATCH_SIZE = 500;
 const FLUSH_INTERVAL_MS = 3000;
 
-const MIN_TEMPERATURE = 30;
-const MAX_TEMPERATURE = 45;
+const MIN_TEMPERATURE = 0;
+const MAX_TEMPERATURE = 50;
 const MIN_HUMIDITY = 10;
 const MAX_HUMIDITY = 95;
 
@@ -133,6 +133,13 @@ export function validatePayload(payload) {
   }
   if (t.alarmActive !== undefined && typeof t.alarmActive !== 'boolean') {
     throw new ValidationError('telemetry.alarmActive doit être un booléen');
+  }
+  // Flags de fiabilité des capteurs bruts (optionnels) — jamais de NaN transmis.
+  if (t.tempSht31Ok !== undefined && typeof t.tempSht31Ok !== 'boolean') {
+    throw new ValidationError('telemetry.tempSht31Ok doit être un booléen');
+  }
+  if (t.tempDs18b20Ok !== undefined && typeof t.tempDs18b20Ok !== 'boolean') {
+    throw new ValidationError('telemetry.tempDs18b20Ok doit être un booléen');
   }
 
   const a = payload.actuators;
