@@ -61,19 +61,17 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
   }
   telemetry["temperatureC"] = tempForApi;
 
-  // Raw sensor readings (optional but validated if present)
+  // Raw sensor readings (optional — only emitted when a valid reading exists;
+  // omitted entirely when the sensor is faulty so the backend does not receive a JSON null).
   if (!isnan(state.tempSht31C)) {
     telemetry["tempSht31C"] = state.tempSht31C;
-  } else {
-    telemetry["tempSht31C"] = nullptr;
   }
 
   // Backend expects tempDs18b20C (AGENTS.md: DS18B20 redundant sensor).
   // Firmware uses NTC 10K on ADC; map field name for contract compliance.
+  // Omitted entirely when the sensor is faulty.
   if (!isnan(state.tempNtc10kC)) {
     telemetry["tempDs18b20C"] = state.tempNtc10kC;
-  } else {
-    telemetry["tempDs18b20C"] = nullptr;
   }
 
   // humidityPct: required by backend, must be valid number in [10,95].

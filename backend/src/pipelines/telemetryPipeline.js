@@ -107,11 +107,12 @@ export function validatePayload(payload) {
       throw new ValidationError(`telemetry.${field} doit être un nombre dans la plage autorisée`);
     }
   }
-  // Capteurs bruts optionnels (SHT31, DS18B20) — validation de plage si présents
-  if (t.tempSht31C !== undefined && !isValidNumber(t.tempSht31C, MIN_RAW_TEMP, MAX_RAW_TEMP)) {
+  // Capteurs bruts optionnels (SHT31, DS18B20) — validation de plage si présents et non nuls.
+  // null est traité comme absent (capteur en défaut) pour éviter le rejet HTTP 400.
+  if (t.tempSht31C !== undefined && t.tempSht31C !== null && !isValidNumber(t.tempSht31C, MIN_RAW_TEMP, MAX_RAW_TEMP)) {
     throw new ValidationError('telemetry.tempSht31C doit être un nombre entre 0 et 50 °C');
   }
-  if (t.tempDs18b20C !== undefined && !isValidNumber(t.tempDs18b20C, MIN_RAW_TEMP, MAX_RAW_TEMP)) {
+  if (t.tempDs18b20C !== undefined && t.tempDs18b20C !== null && !isValidNumber(t.tempDs18b20C, MIN_RAW_TEMP, MAX_RAW_TEMP)) {
     throw new ValidationError('telemetry.tempDs18b20C doit être un nombre entre 0 et 50 °C');
   }
   // Consignes optionnelles
