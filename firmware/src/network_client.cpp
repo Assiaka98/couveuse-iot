@@ -1,6 +1,5 @@
 #include "network_client.h"
 #include "config.h"
-
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -92,10 +91,11 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
   serializeJson(doc, outJson);
 }
 
-static bool postJsonPayload(const String& payload) {
+static int postJsonPayloadWithStatus(const String& payload, int& outCode) {
+  outCode = -1;
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("[HTTP] POST ignore : WiFi non connecte");
-    return false;
+    return -1;
   }
 
   WiFiClientSecure client;
@@ -105,14 +105,24 @@ static bool postJsonPayload(const String& payload) {
   http.setTimeout(HTTP_REQUEST_TIMEOUT_MS);
   if (!http.begin(client, API_TELEMETRY_URL)) {
     Serial.println("[HTTP] Echec http.begin() sur URL télémétrie");
-    return false;
+    return -1;
   }
 
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Id", DEVICE_ID);
   http.addHeader("X-Device-Key", DEVICE_API_KEY);
+
+  unsigned long startMs = millis();
   int httpCode = http.POST(payload);
-  Serial.printf("[HTTP] POST telemetry -> code %d\n", httpCode);
+  unsigned long elapsedMs = millis() - startMs;
+
+  outCode = httpCode;
+  Serial.printf("[HTTP] POST telemetry -> code %d (%lu ms, len=%u, rssi=%d dBm)\n",
+                httpCode,
+                elapsedMs,
+                static_cast<unsigned int>(payload.length()),
+                WiFi.RSSI());
+
   if (httpCode <= 0) {
     Serial.printf("[HTTP] Erreur transport : %s\n", http.errorToString(httpCode).c_str());
   } else if (httpCode >= 400) {
@@ -121,7 +131,13 @@ static bool postJsonPayload(const String& payload) {
   }
   http.end();
 
-  return (httpCode >= 200 && httpCode < 300);
+  return httpCode;
+}
+
+static bool postJsonPayload(const String& payload) {
+  int code = -1;
+  postJsonPayloadWithStatus(payload, code);
+  return (code >= 200 && code < 300);
 }
 
 static void appendSpiffsBuffer(const String& payload) {
@@ -146,12 +162,36 @@ static void flushSpiffsBuffer() {
     return;
   }
 
+  const int MAX_REPLAY_PER_CYCLE = 2;
+  int replayed = 0;
+
   while (src.available()) {
     String line = src.readStringUntil('\n');
     line.trim();
     if (line.length() == 0) continue;
 
-    if (!postJsonPayload(line)) {
+    if (replayed >= MAX_REPLAY_PER_CYCLE) {
+      dst.println(line);
+      continue;
+    }
+
+    // Garde rapide : ignorer les lignes manifestement corrompues / non-JSON
+    if (!line.startsWith("{") || !line.endsWith("}")) {
+      Serial.println("[SPIFFS] Ligne non-JSON abandonnee lors du replay");
+      continue;
+    }
+
+    replayed++;
+    int httpCode = -1;
+    postJsonPayloadWithStatus(line, httpCode);
+
+    if (httpCode >= 200 && httpCode < 300) {
+      // Acceptée : supprimée du tampon
+    } else if (httpCode == 400) {
+      // Rejet permanent (payload obsolète / invalide) : abandonné pour stopper la boucle
+      Serial.println("[SPIFFS] Trame 400 abandonnee lors du replay");
+    } else {
+      // Panne réseau, timeout TLS ou 5xx : conservée pour un cycle ultérieur
       dst.println(line);
     }
   }
