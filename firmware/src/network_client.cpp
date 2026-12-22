@@ -35,7 +35,7 @@ static inline bool isValidBackendTemp(float t) {
 }
 
 static inline bool isValidBackendHum(float h) {
-  return isfinite(h) && h >= 0.0f && h <= 100.0f;
+  return isfinite(h) && h >= 10.0f && h <= 95.0f;
 }
 
 static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
@@ -70,6 +70,8 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
   if (!isValidBackendHum(humForApi)) {
     humForApi = isValidBackendHum(state.humTarget) ? state.humTarget : 55.0f;
   }
+  if (humForApi < 10.0f) humForApi = 10.0f;
+  if (humForApi > 95.0f) humForApi = 95.0f;
   telemetry["humidityPct"] = humForApi;
 
   telemetry["targetTempC"] = state.tempTarget;
@@ -256,8 +258,9 @@ void networkClientStep(IncubatorState& state) {
   buildTelemetryJson(state, payload);
 
   if (!state.offlineMode && state.wifiConnected) {
-    flushSpiffsBuffer();
-    if (!postJsonPayload(payload)) {
+    if (postJsonPayload(payload)) {
+      flushSpiffsBuffer();
+    } else {
       appendSpiffsBuffer(payload);
     }
   } else {

@@ -225,6 +225,16 @@ function setOfflineMode(enabled, reason) {
   }
 }
 
+function isValidReading(v) {
+  // Accepte uniquement un nombre fini : écarte null, undefined, NaN et les
+  // chaînes non numériques. Pas de repli silencieux vers 55.0 % quand une
+  // lecture valide est présente ; une valeur absente/NaN conserve la dernière
+  // valeur valide au lieu d'injecter une valeur par défaut.
+  if (v == null) return false;
+  var n = Number(v);
+  return Number.isFinite(n);
+}
+
 function applyMachineState(next) {
   if (!next || typeof next !== "object") return;
   if (next.phase) machineState.phase = next.phase;
@@ -232,8 +242,8 @@ function applyMachineState(next) {
   if (next.batchId) machineState.batchId = next.batchId;
   if (next.day) machineState.day = next.day;
   if (next.deviceId) machineState.deviceId = next.deviceId;
-  if (next.temperatureC != null) machineState.temperatureC = Number(next.temperatureC);
-  if (next.humidityPct != null) machineState.humidityPct = Number(next.humidityPct);
+  if (isValidReading(next.temperatureC)) machineState.temperatureC = Number(next.temperatureC);
+  if (isValidReading(next.humidityPct)) machineState.humidityPct = Number(next.humidityPct);
   if (next.targetTempC != null) machineState.targetTempC = Number(next.targetTempC);
   if (next.targetHumidityPct != null) machineState.targetHumidityPct = Number(next.targetHumidityPct);
   if (next.doorOpen != null) machineState.doorOpen = next.doorOpen === true;
@@ -556,33 +566,6 @@ function initDashboard() {
   if (tempEl) tempEl.textContent = "—";
   var humEl = document.getElementById("kpiHumValue");
   if (humEl) humEl.textContent = "—";
-
-  if (typeof fetchLastTelemetry === "function") {
-    fetchLastTelemetry().then(function (last) {
-      if (!last) return;
-      applyMachineState({
-        phase: last.phase,
-        batchId: last.batchId,
-        day: last.day,
-        temperatureC: last.temperatureC,
-        humidityPct: last.humidityPct,
-        doorOpen: last.doorOpen,
-        waterLevelLow: last.waterLevelLow,
-        heaterOn: last.heaterOn,
-        humidifierOn: last.humidifierOn,
-        fanOn: last.fanOn,
-        turnerActive: last.turnerActive,
-        offlineMode: last.offlineMode,
-      });
-      updateMachineStateBadge();
-      updateOfflineBadge();
-      updateKpiUI();
-      updateNextionUI();
-      if (typeof updateTelemetryChart === "function" && last.temperatureC != null) {
-        updateTelemetryChart({ timestamp: last.timestamp, temperatureC: last.temperatureC, humidityPct: last.humidityPct });
-      }
-    }).catch(function () { /* état initial statique */ });
-  }
 
   fetchDeviceStatus().then(function () {
     startEspLocalWatchdog();
