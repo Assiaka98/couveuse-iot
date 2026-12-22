@@ -31,12 +31,12 @@ static void updateClockFields(IncubatorState& state) {
   }
 }
 
-// Helpers locaux pour validation plage backend (éviter dépendance config.h côté network_client)
 static inline bool isValidBackendTemp(float t) {
-  return !isnan(t) && !isinf(t) && t >= 30.0f && t <= 45.0f;
+  return isfinite(t) && t >= 0.0f && t <= 50.0f;
 }
+
 static inline bool isValidBackendHum(float h) {
-  return !isnan(h) && !isinf(h) && h >= 10.0f && h <= 95.0f;
+  return isfinite(h) && h >= 0.0f && h <= 100.0f;
 }
 
 static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
@@ -46,50 +46,36 @@ static void buildTelemetryJson(const IncubatorState& state, String& outJson) {
   doc["batchId"] = state.batchId;
   doc["day"] = state.dayStr;
   doc["phase"] = (state.phase == IncubatorPhase::ECLOSION) ? "eclosion" : "incubation";
-  doc["timestamp"] = state.timestampIso;  // ISO UTC string per AGENTS.md contract
+  doc["timestamp"] = state.timestampIso;
 
   JsonObject telemetry = doc["telemetry"].to<JsonObject>();
 
-  // temperatureC: required by backend, must be valid number in [30,45].
-  // Fallback chain: tempCurrent (fused) -> tempTarget -> 37.6°C (safe default).
   float tempForApi = state.tempCurrent;
-  if (!isValidBackendTemp(tempForApi)) {
-    tempForApi = state.tempTarget;
+  if (!isValidBackendTemp(tempForApi) && isValidBackendTemp(state.tempSht31C)) {
+    tempForApi = state.tempSht31C;
   }
   if (!isValidBackendTemp(tempForApi)) {
-    tempForApi = 37.6f;
+    tempForApi = isValidBackendTemp(state.tempTarget) ? state.tempTarget : 37.6f;
   }
   telemetry["temperatureC"] = tempForApi;
 
-  // Raw sensor readings (optional — only emitted when a valid reading exists;
-  // omitted entirely when the sensor is faulty so the backend does not receive a JSON null).
-  if (!isnan(state.tempSht31C)) {
+  if (isValidBackendTemp(state.tempSht31C)) {
     telemetry["tempSht31C"] = state.tempSht31C;
   }
 
-  // Backend expects tempDs18b20C (AGENTS.md: DS18B20 redundant sensor).
-  // Firmware uses NTC 10K on ADC; map field name for contract compliance.
-  // Omitted entirely when the sensor is faulty.
-  if (!isnan(state.tempNtc10kC)) {
+  if (isfinite(state.tempNtc10kC) && state.tempNtc10kC >= 0.0f && state.tempNtc10kC <= 60.0f) {
     telemetry["tempDs18b20C"] = state.tempNtc10kC;
   }
 
-  // humidityPct: required by backend, must be valid number in [10,95].
-  // Fallback chain: humCurrent (SHT31) -> humTarget -> 55.0% (safe default).
   float humForApi = state.humCurrent;
   if (!isValidBackendHum(humForApi)) {
-    humForApi = state.humTarget;
-  }
-  if (!isValidBackendHum(humForApi)) {
-    humForApi = 55.0f;
+    humForApi = isValidBackendHum(state.humTarget) ? state.humTarget : 55.0f;
   }
   telemetry["humidityPct"] = humForApi;
 
-  // Target setpoints (part of AGENTS.md contract)
   telemetry["targetTempC"] = state.tempTarget;
   telemetry["targetHumidityPct"] = state.humTarget;
 
-  // Safety sensors (part of AGENTS.md contract)
   telemetry["doorOpen"] = state.doorOpen;
   telemetry["waterLevelLow"] = state.waterLevelLow;
 
@@ -130,7 +116,6 @@ static bool postJsonPayload(const String& payload) {
   if (httpCode <= 0) {
     Serial.printf("[HTTP] Erreur transport : %s\n", http.errorToString(httpCode).c_str());
   } else if (httpCode >= 400) {
-    // Afficher le corps de réponse pour diagnostiquer les 400/401/403/500 sans saturer l'UART en cas de succès
     String resp = http.getString();
     Serial.printf("[HTTP] Response body: %s\n", resp.c_str());
   }
@@ -239,6 +224,3 @@ void networkClientStep(IncubatorState& state) {
     appendSpiffsBuffer(payload);
   }
 }
-
-
-

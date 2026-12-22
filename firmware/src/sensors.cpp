@@ -35,33 +35,25 @@ static float ntcFilterAdd(float raw) {
 }
 
 static bool isValidTemp(float t) {
-  return !isnan(t) && !isinf(t) && t >= SENSOR_TEMP_MIN_C && t <= SENSOR_TEMP_MAX_C;
+  return isfinite(t) && t >= SENSOR_TEMP_MIN_C && t <= SENSOR_TEMP_MAX_C;
 }
 
 static bool isValidHum(float h) {
-  return !isnan(h) && !isinf(h) && h >= SENSOR_HUM_MIN_PCT && h <= SENSOR_HUM_MAX_PCT;
+  return isfinite(h) && h >= SENSOR_HUM_MIN_PCT && h <= SENSOR_HUM_MAX_PCT;
 }
 
-// Valide qu'une température est dans la plage opérationnelle couveuse (backend-compatible)
 static bool isValidIncubatorTemp(float t) {
-  return !isnan(t) && !isinf(t) && t >= INCUBATOR_TEMP_MIN_C && t <= INCUBATOR_TEMP_MAX_C;
+  return isfinite(t) && t >= INCUBATOR_TEMP_MIN_C && t <= INCUBATOR_TEMP_MAX_C;
 }
 
 static bool isValidIncubatorHum(float h) {
-  return !isnan(h) && !isinf(h) && h >= INCUBATOR_HUM_MIN_PCT && h <= INCUBATOR_HUM_MAX_PCT;
+  return isfinite(h) && h >= INCUBATOR_HUM_MIN_PCT && h <= INCUBATOR_HUM_MAX_PCT;
 }
 
-/**
- * Lecture NTC 10K sur ADC (GPIO34) avec équation Beta / Steinhart-Hart simplifiée.
- * Détecte circuit ouvert (ADC ~0), court-circuit (ADC ~4095) et plage hors couveuse.
- * Retourne NAN si la sonde est absente, débranchée, grillée ou hors plage réaliste.
- */
 static float readNtc10kC(bool& ok) {
-  // Lecture brute ADC 12 bits (0-4095), référence 3.3V
   int raw = analogRead(PIN_NTC_10K_ADC);
   float rawFiltered = ntcFilterAdd(static_cast<float>(raw));
 
-  // Détection défauts électriques : court-circuit (ADC saturé) ou circuit ouvert (ADC ~0)
   if (rawFiltered <= 10.0f || rawFiltered >= 4085.0f) {
     ok = false;
     if (ntc10kFaultLogCounter >= FAULT_LOG_THROTTLE) {
@@ -73,8 +65,6 @@ static float readNtc10kC(bool& ok) {
     return NAN;
   }
 
-  // Diviseur de tension : R_NTC = R_series * (Vcc / V_adc - 1)
-  // Sur ESP32, analogRead retourne 0-4095 pour 0-3.3V (atténuation 11dB par défaut sur GPIO34)
   float vAdc = (rawFiltered / 4095.0f) * 3.3f;
   if (vAdc <= 0.001f) {
     ok = false;
@@ -82,28 +72,25 @@ static float readNtc10kC(bool& ok) {
   }
   float rNtc = NTC_SERIES_RESISTOR_OHMS * ((3.3f / vAdc) - 1.0f);
 
-  if (rNtc <= 0.0f || isinf(rNtc) || isnan(rNtc)) {
+  if (rNtc <= 0.0f || !isfinite(rNtc)) {
     ok = false;
     return NAN;
   }
 
-  // Équation Beta (Steinhart-Hart simplifiée) :
-  // 1/T = 1/T0 + (1/Beta) * ln(R/R0)
   float ratio = rNtc / NTC_NOMINAL_OHMS;
-  if (ratio <= 0.0f || isinf(ratio) || isnan(ratio)) {
+  if (ratio <= 0.0f || !isfinite(ratio)) {
     ok = false;
     return NAN;
   }
   float steinhart = logf(ratio) / NTC_BETA_COEFF;
   steinhart += 1.0f / (NTC_NOMINAL_TEMP_C + 273.15f);
-  if (steinhart <= 0.0f || isinf(steinhart) || isnan(steinhart)) {
+  if (steinhart <= 0.0f || !isfinite(steinhart)) {
     ok = false;
     return NAN;
   }
   float tempC = (1.0f / steinhart) - 273.15f;
   tempC += NTC_OFFSET_C;
 
-  // Validation physique réaliste (0-60°C) + plage opérationnelle couveuse (15-50°C)
   if (!isValidTemp(tempC)) {
     ok = false;
     if (ntc10kFaultLogCounter >= FAULT_LOG_THROTTLE) {
@@ -115,11 +102,10 @@ static float readNtc10kC(bool& ok) {
     return NAN;
   }
 
-  // Validé physiquement, mais vérifier si dans plage opérationnelle couveuse
   ok = isValidIncubatorTemp(tempC);
   if (!ok) {
     if (ntc10kFaultLogCounter >= FAULT_LOG_THROTTLE) {
-      Serial.printf("[SENSORS] NTC 10K température hors plage couveuse : %.2f°C (valide physiquement mais non opérationnel)\n", tempC);
+      Serial.printf("[SENSORS] NTC 10K température hors plage couveuse : %.2f°C\n", tempC);
       ntc10kFaultLogCounter = 0;
     } else {
       ntc10kFaultLogCounter++;
@@ -131,56 +117,39 @@ static float readNtc10kC(bool& ok) {
 void sensorsInit() {
   Wire.begin(PIN_SHT31_SDA, PIN_SHT31_SCL);
   bool sht31Found = sht31.begin(SHT31_I2C_ADDR);
+  if (!sht31Found && SHT31_I2C_ADDR != 0x45) {
+    sht31Found = sht31.begin(0x45);
+  }
   if (!sht31Found) {
-    Serial.println("[SENSORS] SHT31 non détecté sur I2C (adresse 0x44) — capteur absent ou débranché");
+    Serial.println("[SENSORS] SHT31 non détecté sur I2C (0x44/0x45) — capteur absent ou débranché");
   } else {
     Serial.println("[SENSORS] SHT31 détecté et initialisé sur I2C");
   }
 
-  // Configuration ADC pour lecture NTC 10K sur GPIO34
   analogReadResolution(12);
-  analogSetAttenuation(ADC_11db);  // Plage ~0-3.3V sur GPIO34
+  analogSetAttenuation(ADC_11db);
 
   pinMode(PIN_DOOR_SENSOR, INPUT);
   pinMode(PIN_WATER_LOW_SENSOR, INPUT);
 }
 
 void sensorsUpdate(IncubatorState& state) {
-  // 1. Lecture SHT31 (I2C)
+  // 1. Lecture SHT31 (I2C) — garde physique stricte [SENSOR_TEMP_MIN_C..SENSOR_TEMP_MAX_C]
   float tSht = sht31.readTemperature();
   float hSht = sht31.readHumidity();
-  state.sht31Ok = isValidTemp(tSht) && isValidHum(hSht);
+  bool sht31PhysOk = isValidTemp(tSht) && isValidHum(hSht);
 
-  if (state.sht31Ok) {
-    // Vérification supplémentaire : température dans plage opérationnelle couveuse
-    if (!isValidIncubatorTemp(tSht)) {
-      state.sht31Ok = false;
-      if (sht31FaultLogCounter >= FAULT_LOG_THROTTLE) {
-        Serial.printf("[SENSORS] SHT31 température hors plage couveuse : %.2f°C (capteur présent mais valeur non opérationnelle)\n", tSht);
-        sht31FaultLogCounter = 0;
-      } else {
-        sht31FaultLogCounter++;
-      }
-    }
-    if (!isValidIncubatorHum(hSht)) {
-      state.sht31Ok = false;
-      if (sht31FaultLogCounter >= FAULT_LOG_THROTTLE) {
-        Serial.printf("[SENSORS] SHT31 humidité hors plage couveuse : %.2f%% (capteur présent mais valeur non opérationnelle)\n", hSht);
-        sht31FaultLogCounter = 0;
-      } else {
-        sht31FaultLogCounter++;
-      }
-    }
-  }
-
-  if (state.sht31Ok) {
+  if (sht31PhysOk) {
+    state.sht31Ok = true;
     state.tempSht31C = tSht;
     state.humCurrent = hSht;
-    sht31FaultLogCounter = 0; // Reset compteur si OK
+    sht31FaultLogCounter = 0;
   } else {
+    state.sht31Ok = false;
     state.tempSht31C = NAN;
+    state.humCurrent = NAN;
     if (sht31FaultLogCounter >= FAULT_LOG_THROTTLE) {
-      Serial.printf("[SENSORS] SHT31 lecture invalide : T=%.2f°C, H=%.2f%% (capteur absent/défaillant/hors plage)\n", tSht, hSht);
+      Serial.printf("[SENSORS] SHT31 lecture invalide : T=%.2f°C, H=%.2f%%\n", tSht, hSht);
       sht31FaultLogCounter = 0;
     } else {
       sht31FaultLogCounter++;
@@ -194,7 +163,6 @@ void sensorsUpdate(IncubatorState& state) {
   state.tempNtc10kC = state.ntc10kOk ? tNtc : NAN;
 
   // 3. Arbitrage, fusion et failover automatique (SHT31 + NTC 10K)
-  // Ne considère valide pour la régulation que si dans la plage opérationnelle couveuse
   bool sht31OpOk = state.sht31Ok && isValidIncubatorTemp(state.tempSht31C);
   bool ntcOpOk = state.ntc10kOk && isValidIncubatorTemp(state.tempNtc10kC);
 
@@ -203,7 +171,6 @@ void sensorsUpdate(IncubatorState& state) {
     if (delta > SENSOR_MAX_DELTA_C) {
       if (driftCounter < 255) driftCounter++;
       state.sensorDriftWarning = (driftCounter >= SENSOR_DRIFT_CONFIRM_COUNT);
-      // Prudence thermique : on retient la valeur la plus élevée pour éviter toute surchauffe
       state.tempCurrent = fmaxf(state.tempSht31C, state.tempNtc10kC);
     } else {
       driftCounter = 0;
@@ -211,35 +178,27 @@ void sensorsUpdate(IncubatorState& state) {
       state.tempCurrent = (0.6f * state.tempSht31C) + (0.4f * state.tempNtc10kC);
     }
     state.activeTempSource = TempSensorSource::FUSED_DUAL;
-
   } else if (sht31OpOk && !ntcOpOk) {
     driftCounter = 0;
     state.sensorDriftWarning = false;
     state.tempCurrent = state.tempSht31C;
     state.activeTempSource = TempSensorSource::SHT31_ONLY;
-    if (state.ntc10kOk && !ntcOpOk) {
-      // NTC physiquement valide mais hors plage couveuse
-      state.alarmActive = true;
-    }
-
   } else if (!sht31OpOk && ntcOpOk) {
-    // Bascule de secours immédiate sur la sonde NTC 10K
     driftCounter = 0;
     state.sensorDriftWarning = false;
     state.tempCurrent = state.tempNtc10kC;
     state.activeTempSource = TempSensorSource::NTC10K_ONLY;
     state.alarmActive = true;
-
+  } else if (state.sht31Ok) {
+    // Mode bench / ambiant : SHT31 valide physiquement mais hors plage couveuse stricte
+    driftCounter = 0;
+    state.sensorDriftWarning = false;
+    state.tempCurrent = state.tempSht31C;
+    state.activeTempSource = TempSensorSource::SHT31_ONLY;
   } else {
-    // Double défaut : alarme critique (control.cpp coupera immédiatement le chauffage)
     state.tempCurrent = NAN;
     state.activeTempSource = TempSensorSource::NONE_FAULT;
     state.alarmActive = true;
-  }
-
-  // Humidité : seulement SHT31, fallback géré côté network_client
-  if (!state.sht31Ok || !isValidIncubatorHum(state.humCurrent)) {
-    state.humCurrent = NAN;
   }
 
   // 4. Lecture capteurs TOR de sécurité

@@ -14,6 +14,22 @@ import {
 
 const router = express.Router();
 
+const TELEMETRY_TEMP_MIN_C = Number.isFinite(Number(process.env.TELEMETRY_TEMP_MIN_C))
+  ? Number(process.env.TELEMETRY_TEMP_MIN_C)
+  : 0;
+const TELEMETRY_TEMP_MAX_C = Number.isFinite(Number(process.env.TELEMETRY_TEMP_MAX_C))
+  ? Number(process.env.TELEMETRY_TEMP_MAX_C)
+  : 50;
+
+function isFiniteTempInRange(value) {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= TELEMETRY_TEMP_MIN_C &&
+    value <= TELEMETRY_TEMP_MAX_C
+  );
+}
+
 function sendError(res, err) {
   const status = err instanceof ValidationError ? err.statusCode : 500;
   res.status(status).json({ error: err.message, code: err.code || 'error' });
@@ -39,7 +55,6 @@ function requireDeviceKey(req, res, next) {
     return res.status(401).json({ error: 'Clé API invalide', code: 'invalid_api_key' });
   }
 
-  // Device authentifié, on continue
   req.authenticatedDeviceId = deviceId;
   next();
 }
@@ -48,13 +63,32 @@ function requireDeviceKey(req, res, next) {
 router.post('/telemetry', requireDeviceKey, async (req, res) => {
   try {
     const payload = validatePayload(req.body);
-    // S'assurer que le deviceId du payload correspond à celui authentifié
+
     if (payload.deviceId !== req.authenticatedDeviceId) {
-      return sendError(res, new ValidationError('deviceId du payload ne correspond pas à la clé d\'authentification'));
+      return sendError(res, new ValidationError("deviceId du payload ne correspond pas à la clé d'authentification"));
     }
+
+    const t = payload.telemetry || {};
+    if (t.temperatureC !== undefined && !isFiniteTempInRange(t.temperatureC)) {
+      return sendError(
+        res,
+        new ValidationError(
+          `telemetry.temperatureC doit être un nombre entre ${TELEMETRY_TEMP_MIN_C} et ${TELEMETRY_TEMP_MAX_C} °C`
+        )
+      );
+    }
+    if (t.tempSht31C !== undefined && t.tempSht31C !== null && !isFiniteTempInRange(t.tempSht31C)) {
+      return sendError(
+        res,
+        new ValidationError(
+          `telemetry.tempSht31C doit être un nombre entre ${TELEMETRY_TEMP_MIN_C} et ${TELEMETRY_TEMP_MAX_C} °C`
+        )
+      );
+    }
+
     const r = await addToBuffer(payload, { source: 'api' });
     res.status(201).json({ ok: true, ...r });
-    // Mise à jour de la présence (heartbeat) uniquement sur une trame acceptée (201)
+
     try {
       updatePresence(req.authenticatedDeviceId);
     } catch (err) {
